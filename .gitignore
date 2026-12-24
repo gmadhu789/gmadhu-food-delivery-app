@@ -1,0 +1,7 @@
+node_modules/
+target/
+uploads/
+local.properties
+.env
+.idea/
+dist/
