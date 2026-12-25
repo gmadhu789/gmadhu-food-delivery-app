@@ -1,5 +1,6 @@
 package com.gmadhu.foodies_backend.service;
 
+import org.springframework.beans.factory.annotation.Value;
 import com.gmadhu.foodies_backend.dto.FoodRequest;
 import com.gmadhu.foodies_backend.dto.FoodResponse;
 import com.gmadhu.foodies_backend.entity.FoodEntity;
@@ -26,6 +27,8 @@ public class FoodServiceImpl implements FoodService {
     private FoodRepository foodRepository;
 
     private final Path uploadDir = Paths.get("uploads");
+        @Value("${app.base-url:http://localhost:9090}")
+    private String baseUrl;
 
     @Override
     public String uploadFile(MultipartFile file) {
@@ -35,7 +38,7 @@ public class FoodServiceImpl implements FoodService {
         try (InputStream input = file.getInputStream()) {
             Files.createDirectories(uploadDir);
             Files.copy(input, uploadDir.resolve(key));
-            return "http://localhost:9090/api/foods/images/" + key;
+            return baseUrl + "/api/foods/images/" + key;
         } catch (IOException ex) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "File upload failed");
         }
