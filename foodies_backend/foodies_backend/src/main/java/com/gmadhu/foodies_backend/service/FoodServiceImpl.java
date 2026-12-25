@@ -1,11 +1,13 @@
 package com.gmadhu.foodies_backend.service;
 
-import org.springframework.beans.factory.annotation.Value;
+import com.cloudinary.Cloudinary;
+import com.cloudinary.utils.ObjectUtils;
 import com.gmadhu.foodies_backend.dto.FoodRequest;
 import com.gmadhu.foodies_backend.dto.FoodResponse;
 import com.gmadhu.foodies_backend.entity.FoodEntity;
 import com.gmadhu.foodies_backend.repository.FoodRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -17,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -27,19 +30,46 @@ public class FoodServiceImpl implements FoodService {
     private FoodRepository foodRepository;
 
     private final Path uploadDir = Paths.get("uploads");
-        @Value("${app.base-url:http://localhost:9090}")
+
+    @Value("${app.base-url:http://localhost:9090}")
     private String baseUrl;
+
+    @Value("${cloudinary.cloud.name:}")
+    private String cloudName;
+
+    @Value("${cloudinary.api.key:}")
+    private String apiKey;
+
+    @Value("${cloudinary.api.secret:}")
+    private String apiSecret;
+
+    private Cloudinary cloudinary() {
+        return new Cloudinary(ObjectUtils.asMap(
+                "cloud_name", cloudName,
+                "api_key", apiKey,
+                "api_secret", apiSecret,
+                "secure", true));
+    }
 
     @Override
     public String uploadFile(MultipartFile file) {
-        String original = file.getOriginalFilename();
-        String extension = original.substring(original.lastIndexOf(".") + 1);
-        String key = UUID.randomUUID() + "." + extension;
-        try (InputStream input = file.getInputStream()) {
-            Files.createDirectories(uploadDir);
-            Files.copy(input, uploadDir.resolve(key));
+        try {
+            if (!cloudName.isBlank()) {
+                Map<?, ?> result = cloudinary().uploader()
+                        .upload(file.getBytes(), ObjectUtils.emptyMap());
+                return result.get("secure_url").toString();
+            }
+
+            String original = file.getOriginalFilename();
+            String extension = original.substring(original.lastIndexOf(".") + 1);
+            String key = UUID.randomUUID() + "." + extension;
+            try (InputStream input = file.getInputStream()) {
+                Files.createDirectories(uploadDir);
+                Files.copy(input, uploadDir.resolve(key));
+            }
             return baseUrl + "/api/foods/images/" + key;
-        } catch (IOException ex) {
+        } catch (Exception ex) {
+            ex.printStackTrace();
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "File upload failed");
         }
     }
@@ -68,7 +98,13 @@ public class FoodServiceImpl implements FoodService {
     @Override
     public boolean deleteFile(String filename) {
         try {
-            Files.deleteIfExists(uploadDir.resolve(filename));
+            if (!cloudName.isBlank()) {
+                int dot = filename.lastIndexOf(".");
+                String publicId = dot > 0 ? filename.substring(0, dot) : filename;
+                cloudinary().uploader().destroy(publicId, ObjectUtils.emptyMap());
+            } else {
+                Files.deleteIfExists(uploadDir.resolve(filename));
+            }
             return true;
         } catch (IOException ex) {
             return false;
