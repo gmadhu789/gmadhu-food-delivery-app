@@ -34,6 +34,11 @@ export const getCartData = async (token) => {
           return response.data.items;
     } catch (error) {
         console.error('Error while fetching the cart data', error);
+        // expired or invalid token: log the user out
+        if (error.response?.status === 401 || error.response?.status === 403) {
+            localStorage.removeItem("token");
+        }
+        return {};
     }
 }
 
